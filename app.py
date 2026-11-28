@@ -158,7 +158,6 @@ COUNSELING_GUIDE_MSG = (
 PRIVATE_COMMAND_LIST_MSG = (
     "📌 봇 1:1 채팅 일반 멤버 명령어 안내 (임시 1:1 전용 운영 중)\n\n"
     "• /명령어 — 1:1 일반 멤버 명령어 보기\n"
-    "• /관리자호출 [사유(선택)] — 지정된 관리자에게 호출 알림 전송\n"
     "• /고민상담 [내용] — 상담 담당 운영진·상담사에게만 비밀 전달\n"
     "  🔒 모든 상담 내용은 본방에 절대 공개되지 않으며,\n"
     "     지정된 담당 운영진·상담사 외에는 열람할 수 없습니다.\n"
@@ -172,7 +171,7 @@ PRIVATE_COMMAND_LIST_MSG = (
     "• /오노추 — 오늘의 통합 노래 추천 확인(전원 동일)\n"
     "• /오야추 — 오늘의 추천 링크 확인\n"
     "• /상담 — 비밀 고민상담·신고·건의 안내 다시 보기\n\n"
-    "※ 현재 임시 운영 중으로 본방에서는 /환찌(/환츄), /상담만 동작합니다."
+    "※ 현재 임시 운영 중으로 본방에서는 /환찌(/환츄), /상담, /관리자호출이 동작합니다."
 )
 
 # /관리명령어 (1:1 채팅 전용)
@@ -181,9 +180,10 @@ ALL_COMMAND_LIST_MSG = (
     "[본방/1:1 공용 허용 명령어]\n"
     "• /환찌 (/환츄) — (본방/1:1 공용) 환츄/환찌 안내 보기\n"
     "• /상담 — (본방/1:1 공용) 1:1 비밀 고민상담·신고·건의 안내\n\n"
+    "[본방 전용 명령어]\n"
+    "• /관리자호출 [사유(선택)] — (본방 전용) 지정된 관리자에게 호출 알림 전송\n\n"
     "[일반 멤버 명령어 (임시 1:1 전용)]\n"
     "• /명령어 — 일반 멤버 명령어 보기\n"
-    "• /관리자호출 [사유(선택)] — 지정된 관리자에게 호출 알림 전송\n"
     "• /내랭킹 — 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /오노추 — 오늘의 통합 노래 추천 확인(전원 동일)\n"
     "• /오야추 — 오늘의 추천 링크 확인\n"
@@ -1628,7 +1628,7 @@ def send_admin_call(
     reason: str = "",
 ) -> tuple[bool, str]:
     """
-    /관리자호출 실행 시 ADMIN_TARGET_IDS에 등록된 관리자들에게 호출 알림 푸시 전송
+    본방에서 /관리자호출 실행 시 ADMIN_TARGET_IDS에 등록된 관리자들에게 호출 알림 푸시 전송
     """
     if not ADMIN_TARGET_IDS:
         return (
@@ -1682,9 +1682,10 @@ def send_admin_call(
                         target_id,
                     )
         logger.info(
-            "[ADMIN_CALL] caller=%s (%s) delivered=%d/%d",
+            "[ADMIN_CALL] caller=%s (%s) location=%s delivered=%d/%d",
             resolved_caller_name,
             caller_id,
+            chat_label,
             delivered_count,
             len(ADMIN_TARGET_IDS),
         )
@@ -1922,7 +1923,7 @@ def save_and_forward_counseling(
     return (
         True,
         f"🔒 고민상담이 비밀리에 접수되었습니다. (상담번호 #{counseling_no})\n\n"
-        f"• 모든 상담 내용은 100% 비밀이 보장되며 본방에는 절대 공개되지 않습니다.\n"
+        f"• 모든 상담 내용은 100% 비밀이 보장되며, 본방에는 절대 공개되지 않습니다.\n"
         f"• 지정된 상담 담당 운영진·상담사에게만 직접 전달되었습니다.",
     )
 
@@ -1978,7 +1979,7 @@ def format_recent_counselings(limit: int = 10) -> str:
     return "\n".join(lines)
 
 
-def reply_messages(reply_token: str, texts: list[str]) -> None:
+def reply_messages(reply_token: str, texts: list[str]):
     if not reply_token:
         return
     messages = [TextMessage(text=t) for t in texts[:5]]
@@ -2079,9 +2080,8 @@ def handle_message(event):
     cmd = normalize_command(user_text)
 
     # ------------------------------------------------------------------
-    # [임시 운영 모드]
-    # 본방 허용 명령어는 /환찌, /환츄, /상담 3가지만 유지하고
-    # 나머지 모든 명령어는 1:1 개인 채팅(is_private_chat)에서만 동작
+    # [본방 / 1:1 공용 허용 명령어]
+    # /환찌, /환츄, /상담
     # ------------------------------------------------------------------
     if cmd in ("/환찌", "/환츄"):
         reply_messages(event.reply_token, [HWAN_MSG])
@@ -2091,14 +2091,21 @@ def handle_message(event):
         reply_messages(event.reply_token, [COUNSELING_GUIDE_MSG])
         return
 
+    # ------------------------------------------------------------------
+    # [본방(그룹/다인 채팅방) 전용 명령어]
+    # /관리자호출 (1:1 개인 채팅에서는 동작하지 않음)
+    # ------------------------------------------------------------------
     if cmd == "/관리자호출":
-        if not is_private_chat or not user_id:
+        if not is_group_or_room:
             return
+
+        caller_key = user_id or chat_id or "unknown"
         caller_name = get_display_name(event)
         reason = extract_command_payload(user_text, cmd)
-        chat_label = "1:1 개인 채팅"
+        chat_label = "본방 (그룹 채팅)" if group_id else "본방 (다인 채팅방)"
+
         _, call_msg = send_admin_call(
-            caller_id=user_id,
+            caller_id=caller_key,
             caller_name=caller_name,
             chat_label=chat_label,
             reason=reason,
@@ -2106,7 +2113,9 @@ def handle_message(event):
         reply_messages(event.reply_token, [call_msg])
         return
 
-    # 1:1 채팅 전용 명령어 영역
+    # ------------------------------------------------------------------
+    # [1:1 개인 채팅 전용 명령어]
+    # ------------------------------------------------------------------
     if cmd == "/명령어":
         if is_private_chat:
             reply_messages(event.reply_token, [PRIVATE_COMMAND_LIST_MSG])
