@@ -158,13 +158,13 @@ COUNSELING_GUIDE_MSG = (
 PRIVATE_COMMAND_LIST_MSG = (
     "📌 봇 명령어 안내\n\n"
     "[본방/1:1 공용 명령어]\n"
-    "• /내랭킹 — 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /오노추 — 오늘의 통합 노래 추천 확인(전원 동일)\n"
     "• /오야추 — 오늘의 추천 링크 확인\n"
     "• /환찌 (/환츄) — 환츄/환찌 안내 보기\n"
     "• /상담 — 비밀 고민상담·신고·건의 안내 다시 보기\n\n"
     "[1:1 개인 채팅 전용 명령어]\n"
     "• /명령어 — 일반 멤버 명령어 보기\n"
+    "• /내랭킹 — 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /고민상담 [내용] — 상담 담당 운영진·상담사에게만 비밀 전달\n"
     "  🔒 모든 상담 내용은 본방에 절대 공개되지 않으며,\n"
     "     지정된 담당 운영진·상담사 외에는 열람할 수 없습니다.\n"
@@ -180,7 +180,6 @@ PRIVATE_COMMAND_LIST_MSG = (
 ALL_COMMAND_LIST_MSG = (
     "🛠️ 전체 명령어 안내\n\n"
     "[본방/1:1 공용 명령어]\n"
-    "• /내랭킹 — (본방/1:1 공용) 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /오노추 — (본방/1:1 공용) 오늘의 통합 노래 추천 확인(전원 동일)\n"
     "• /오야추 — (본방/1:1 공용) 오늘의 추천 링크 확인\n"
     "• /환찌 (/환츄) — (본방/1:1 공용) 환츄/환찌 안내 보기\n"
@@ -189,6 +188,7 @@ ALL_COMMAND_LIST_MSG = (
     "• /관리자호출 [사유(선택)] — (본방 전용) 지정된 관리자에게 호출 알림 전송\n\n"
     "[일반 멤버 명령어 (1:1 전용)]\n"
     "• /명령어 — 일반 멤버 명령어 보기\n"
+    "• /내랭킹 — 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /고민상담 [내용] — 상담 담당자에게 비밀 고민상담 전달\n"
     "• /신고 [내용] — 운영진에게 비공개 신고 접수\n"
     "• /건의 [내용] — 운영진에게 건의사항 전달\n"
@@ -2094,7 +2094,7 @@ def handle_message(event):
 
     # ------------------------------------------------------------------
     # [본방 / 1:1 공용 허용 명령어]
-    # /환찌, /환츄, /상담, /내랭킹, /오노추, /오야추
+    # /환찌, /환츄, /상담, /오노추, /오야추
     # ------------------------------------------------------------------
     if cmd in ("/환찌", "/환츄"):
         reply_messages(event.reply_token, [HWAN_MSG])
@@ -2110,12 +2110,6 @@ def handle_message(event):
 
     if cmd == "/오야추":
         reply_messages(event.reply_token, [get_today_adult_link_recommendation()])
-        return
-
-    if cmd == "/내랭킹":
-        if user_id:
-            name = get_display_name(event)
-            reply_messages(event.reply_token, [format_my_ranking(user_id, name)])
         return
 
     # ------------------------------------------------------------------
@@ -2151,6 +2145,12 @@ def handle_message(event):
     if cmd == "/관리명령어":
         if is_private_chat and user_id and is_admin_user(user_id, chat_id):
             reply_messages(event.reply_token, [ALL_COMMAND_LIST_MSG])
+        return
+
+    if cmd == "/내랭킹":
+        if is_private_chat and user_id:
+            name = get_display_name(event)
+            reply_messages(event.reply_token, [format_my_ranking(user_id, name)])
         return
 
     if cmd == "/방아이디":
