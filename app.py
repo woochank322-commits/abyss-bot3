@@ -154,9 +154,9 @@ COUNSELING_GUIDE_MSG = (
     "으로 보내주시면 본방에 전혀 공개되지 않고 안전하게 전달됩니다."
 )
 
-# /명령어 (임시 1:1 전용)
+# /명령어 (1:1 채팅 일반 멤버 안내)
 PRIVATE_COMMAND_LIST_MSG = (
-    "📌 봇 1:1 채팅 일반 멤버 명령어 안내 (임시 1:1 전용 운영 중)\n\n"
+    "📌 봇 1:1 채팅 일반 멤버 명령어 안내\n\n"
     "• /명령어 — 1:1 일반 멤버 명령어 보기\n"
     "• /고민상담 [내용] — 상담 담당 운영진·상담사에게만 비밀 전달\n"
     "  🔒 모든 상담 내용은 본방에 절대 공개되지 않으며,\n"
@@ -170,19 +170,18 @@ PRIVATE_COMMAND_LIST_MSG = (
     "• /내랭킹 — 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /오노추 — 오늘의 통합 노래 추천 확인(전원 동일)\n"
     "• /오야추 — 오늘의 추천 링크 확인\n"
-    "• /상담 — 비밀 고민상담·신고·건의 안내 다시 보기\n\n"
-    "※ 현재 임시 운영 중으로 본방에서는 /환찌(/환츄), /상담, /관리자호출이 동작합니다."
+    "• /상담 — 비밀 고민상담·신고·건의 안내 다시 보기"
 )
 
-# /관리명령어 (1:1 채팅 전용)
+# /관리명령어 (1:1 채팅 관리자 안내)
 ALL_COMMAND_LIST_MSG = (
-    "🛠️ 전체 명령어 안내 (임시 1:1 전용 운영 중)\n\n"
-    "[본방/1:1 공용 허용 명령어]\n"
+    "🛠️ 전체 명령어 안내\n\n"
+    "[본방/1:1 공용 명령어]\n"
     "• /환찌 (/환츄) — (본방/1:1 공용) 환츄/환찌 안내 보기\n"
     "• /상담 — (본방/1:1 공용) 1:1 비밀 고민상담·신고·건의 안내\n\n"
     "[본방 전용 명령어]\n"
     "• /관리자호출 [사유(선택)] — (본방 전용) 지정된 관리자에게 호출 알림 전송\n\n"
-    "[일반 멤버 명령어 (임시 1:1 전용)]\n"
+    "[일반 멤버 명령어 (1:1 전용)]\n"
     "• /명령어 — 일반 멤버 명령어 보기\n"
     "• /내랭킹 — 오늘 내 마디 수, 순위, 활동 상태 확인\n"
     "• /오노추 — 오늘의 통합 노래 추천 확인(전원 동일)\n"
@@ -192,7 +191,7 @@ ALL_COMMAND_LIST_MSG = (
     "• /건의 [내용] — 운영진에게 건의사항 전달\n"
     "• /노래신청 (가수)-(노래제목) — 통합 노래 리스트 등록\n"
     "• /야동신청 (링크) — 오야추 링크 등록\n\n"
-    "[관리명령어 (임시 1:1 전용)]\n"
+    "[관리명령어 (1:1 전용)]\n"
     "• /전체랭킹 — 오늘 방 전체 마디 수 랭킹 확인\n"
     "• /활동부족 — 오늘 30마디 미만 인원 목록 확인\n"
     "• /관리명령어 — 전체 명령어(일반/관리 구분) 보기\n"
@@ -209,15 +208,26 @@ ALL_COMMAND_LIST_MSG = (
 
 
 def is_admin_user(user_id: str | None, chat_id: str = "") -> bool:
-    """관리자 권한 체크 해제 — 모든 사용자가 관리 명령어 실행 가능"""
-    return True
+    """관리자 권한 판별: ADMIN_USER_IDS가 설정되면 해당 ID만 허용, 미설정 시 수신처/상담 담당자 기준"""
+    if ADMIN_USER_IDS:
+        return bool(user_id and user_id in ADMIN_USER_IDS)
+    return bool(
+        (user_id and (user_id in ADMIN_TARGET_SET or user_id in COUNSELING_TARGET_SET))
+        or (chat_id and (chat_id in ADMIN_TARGET_SET or chat_id in COUNSELING_TARGET_SET))
+    )
 
 
 def is_counseling_staff(user_id: str | None, chat_id: str = "") -> bool:
     """상담 담당 운영진·상담사 권한 판별"""
     if COUNSELING_TARGET_SET:
-        return bool((user_id and user_id in COUNSELING_TARGET_SET) or (chat_id and chat_id in COUNSELING_TARGET_SET))
-    return bool(user_id or chat_id)
+        return bool(
+            (user_id and user_id in COUNSELING_TARGET_SET)
+            or (chat_id and chat_id in COUNSELING_TARGET_SET)
+        )
+    return bool(
+        (user_id and user_id in ADMIN_TARGET_SET)
+        or (chat_id and chat_id in ADMIN_TARGET_SET)
+    )
 
 
 def today_key() -> str:
