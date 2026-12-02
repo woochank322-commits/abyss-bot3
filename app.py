@@ -88,6 +88,7 @@ REPORTS_STORE_KEY = "abyss:reports"
 COUNSELINGS_STORE_KEY = "abyss:counselings"
 SONGS_STORE_KEY = "abyss:songs"
 ADULT_LINKS_STORE_KEY = "abyss:adult_links"
+DAILY_RANKING_SENT_KEY_PREFIX = "abyss:daily_ranking_sent:"
 
 # Upstash 무료 티어 명령어 절약용 메모리 캐시 재조회 주기(초)
 REDIS_REFRESH_INTERVAL_SEC = 15.0
@@ -118,6 +119,7 @@ last_counseled_at: dict[str, float] = {}
 last_admin_called_at: dict[str, float] = {}
 store_cache: dict[str, dict] = {}
 store_loaded_at: dict[str, float] = {}
+_scheduler_started = False
 
 WELCOME_MSG = (
     "🌊 ━━━ 🐬 𝓐𝓑𝓨𝓢𝓢 🐬 ━━━ 🌊\n"
@@ -2306,6 +2308,80 @@ def handle_message(event):
                 total,
                 user_text,
             )
+
+
+def send_daily_ranking_to_admins(day: str) -> None:
+    """매일 23:59에 관리자들에게 당일 전체 랭킹을 자동 전송 (하루 1회 중복 방지)"""
+    if not ADMIN_TARGET_IDS:
+        logger.info("[DAILY_RANKING] skipped: ADMIN_TARGET_IDS is empty")
+        return
+
+    lock_key = f"{DAILY_RANKING_SENT_KEY_PREFIX}{day}"
+    try:
+        acquired = redis_client.set(lock_key, "1", ex=172800, nx=True)
+        if not acquired:
+            return
+    except Exception as e:
+        logger.warning("[DAILY_RANKING] redis lock failed for %s: %s", day, e)
+        return
+
+    ranking_text = format_all_ranking()
+    delivered_count = 0
+
+    try:
+        with ApiClient(configuration) as api_client:
+            line_bot_api = MessagingApi(api_client)
+            for target_id in ADMIN_TARGET_IDS:
+                try:
+                    line_bot_api.push_message(
+                        PushMessageRequest(
+                            to=target_id,
+                            messages=[TextMessage(text=ranking_text)],
+                        )
+                    )
+                    delivered_count += 1
+                except Exception:
+                    logger.exception(
+                        "[DAILY_RANKING] failed to push ranking to target=%s",
+                        target_id,
+                    )
+        logger.info(
+            "[DAILY_RANKING] sent %s ranking to %d/%d admins",
+            day,
+            delivered_count,
+            len(ADMIN_TARGET_IDS),
+        )
+    except Exception:
+        logger.exception("[DAILY_RANKING] failed to initialize API client")
+
+
+def daily_ranking_scheduler_loop() -> None:
+    """20초 주기로 KST 23:59 여부를 확인해 일일 전체 랭킹 자동 전송"""
+    while True:
+        try:
+            now_kst = datetime.now(KST)
+            if now_kst.hour == 23 and now_kst.minute == 59:
+                send_daily_ranking_to_admins(now_kst.strftime("%Y-%m-%d"))
+        except Exception:
+            logger.exception("[DAILY_RANKING] scheduler loop error")
+        time.sleep(20)
+
+
+def start_daily_ranking_scheduler() -> None:
+    global _scheduler_started
+    if _scheduler_started:
+        return
+    _scheduler_started = True
+    t = threading.Thread(
+        target=daily_ranking_scheduler_loop,
+        daemon=True,
+        name="daily-ranking-scheduler",
+    )
+    t.start()
+    logger.info("[DAILY_RANKING] scheduler started")
+
+
+start_daily_ranking_scheduler()
 
 
 if __name__ == "__main__":
