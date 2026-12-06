@@ -21,6 +21,7 @@ from linebot.v3.messaging import (
     PushMessageRequest,
     ReplyMessageRequest,
     TextMessage,
+    StickerMessage,
 )
 from linebot.v3.webhooks import (
     MessageEvent,
@@ -53,7 +54,7 @@ def parse_id_list(*env_keys: str) -> list[str]:
     return ordered
 
 
-# 건의·신고·관리자호출 알림을 수신할 관리자 user_id(U...) 또는 운영진 전용방 group_id(C...) 목록
+# 건의·신고·관리자호출·일일랭킹 알림을 수신할 관리자 user_id(U...) 또는 운영진 전용방 group_id(C...) 목록
 ADMIN_TARGET_IDS: list[str] = parse_id_list("ADMIN_TARGET_IDS", "ADMIN_TARGET_ID")
 ADMIN_TARGET_SET: set[str] = set(ADMIN_TARGET_IDS)
 
@@ -89,6 +90,15 @@ COUNSELINGS_STORE_KEY = "abyss:counselings"
 SONGS_STORE_KEY = "abyss:songs"
 ADULT_LINKS_STORE_KEY = "abyss:adult_links"
 DAILY_RANKING_SENT_KEY_PREFIX = "abyss:daily_ranking_sent:"
+
+# 매너봉(퇴장 시 연속 이모티콘) 설정 — 원하는 공식 스티커 ID로 변경 가능
+MANNER_BONG_PACKAGE_ID = "11537"
+MANNER_BONG_STICKER_IDS = [
+    "52002734",
+    "52002735",
+    "52002736",
+    "52002737",
+]
 
 # Upstash 무료 티어 명령어 절약용 메모리 캐시 재조회 주기(초)
 REDIS_REFRESH_INTERVAL_SEC = 15.0
@@ -2055,6 +2065,31 @@ def handle_member_left(event):
     for m in left_members:
         uid = getattr(m, "user_id", None)
         remove_member(uid, remove_today_ranking=True)
+
+    source = getattr(event, "source", None)
+    chat_id = getattr(source, "group_id", None) or getattr(source, "room_id", None)
+    if not chat_id:
+        return
+
+    sticker_messages = [
+        StickerMessage(
+            package_id=MANNER_BONG_PACKAGE_ID,
+            sticker_id=sid,
+        )
+        for sid in MANNER_BONG_STICKER_IDS[:5]
+    ]
+
+    if sticker_messages:
+        try:
+            with ApiClient(configuration) as api_client:
+                MessagingApi(api_client).push_message(
+                    PushMessageRequest(
+                        to=chat_id,
+                        messages=sticker_messages,
+                    )
+                )
+        except Exception:
+            logger.exception("[MANNER_BONG] failed to push stickers to chat=%s", chat_id)
 
 
 def calculate_message_madit(text: str) -> int:
